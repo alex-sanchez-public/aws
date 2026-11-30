@@ -1,0 +1,59 @@
+###############################################################################
+# terraform/envs/primary/terraform.tfvars.template
+#
+# Copy this file, rename to terraform.tfvars, and fill in your values.
+# terraform.tfvars is .gitignored — never commit it.
+###############################################################################
+
+environment  = "primary"
+project_name = "eks-platform"
+aws_region   = "us-west-2"
+
+# Networking
+vpc_cidr = "10.0.0.0/16"
+az_count = 3
+
+# EKS
+cluster_name    = "<your-cluster-name>"       # e.g. "my-eks-cluster"
+cluster_version = "1.30"
+# Restrict to your IP(s) in production — 0.0.0.0/0 is open to the internet
+cluster_endpoint_public_access_cidrs = ["0.0.0.0/0"]
+
+# RDS
+db_name     = "<your-db-name>"                # e.g. "appdb"
+db_username = "<your-db-username>"            # e.g. "appuser" — not root/admin/postgres
+
+# Secrets Manager
+# List the logical secret names your app needs.
+# Secrets are created at path <environment>/<name> (e.g. primary/jwt-secret).
+secret_names = [
+  "jwt-secret",
+  "external-api-key",
+]
+
+# GitHub Actions OIDC
+# Format: "org/repo" — scopes the github-actions IAM role to this repo only.
+github_repo = "<your-github-org>/<your-repo>"
+
+# External Secrets Operator (defaults match helm chart — change only if customised)
+external_secrets_namespace       = "external-secrets"
+external_secrets_service_account = "external-secrets"
+
+# App workload
+app_namespace            = "production"
+app_service_account_name = "app"
+
+# S3 Buckets
+# Keys become bucket name suffixes: <environment>-<key>-<account_id>
+bucket_configs = {
+  app-assets = {
+    versioning             = true
+    lifecycle_ia_days      = 90
+    lifecycle_glacier_days = 180
+  }
+  app-logs = {
+    versioning             = true
+    lifecycle_ia_days      = 30
+    lifecycle_glacier_days = 60
+  }
+}
