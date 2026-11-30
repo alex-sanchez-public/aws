@@ -1,0 +1,106 @@
+###############################################################################
+# terraform/envs/primary/variables.tf
+###############################################################################
+
+variable "environment" {
+  description = "Deployment environment name"
+  type        = string
+}
+
+variable "project_name" {
+  description = "Project identifier"
+  type        = string
+  default     = "eks-platform"
+}
+
+variable "aws_region" {
+  description = "AWS region for primary deployment"
+  type        = string
+  default     = "us-west-2"
+}
+
+variable "vpc_cidr" {
+  description = "VPC CIDR block"
+  type        = string
+  default     = "10.0.0.0/16"
+}
+
+variable "az_count" {
+  description = "Number of availability zones"
+  type        = number
+  default     = 3
+}
+
+variable "cluster_name" {
+  description = "EKS cluster name"
+  type        = string
+}
+
+variable "cluster_version" {
+  description = "Kubernetes version"
+  type        = string
+  default     = "1.30"
+}
+
+variable "cluster_endpoint_public_access_cidrs" {
+  description = "CIDR blocks allowed to access cluster endpoint"
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
+}
+
+
+variable "db_name" {
+  description = "RDS database name"
+  type        = string
+}
+
+variable "db_username" {
+  description = "RDS master username"
+  type        = string
+}
+
+variable "secret_names" {
+  description = "List of Secrets Manager secret paths"
+  type        = list(string)
+  default     = []
+}
+
+variable "app_namespace" {
+  description = "Kubernetes namespace for app workloads"
+  type        = string
+  default     = "default"
+}
+
+variable "app_service_account_name" {
+  description = "Kubernetes service account name"
+  type        = string
+  default     = "app"
+}
+
+variable "external_secrets_namespace" {
+  description = "Kubernetes namespace for External Secrets Operator"
+  type        = string
+  default     = "external-secrets"
+}
+
+variable "external_secrets_service_account" {
+  description = "Service account for External Secrets Operator"
+  type        = string
+  default     = "external-secrets"
+}
+
+variable "bucket_configs" {
+  description = "S3 bucket configurations"
+  type = map(object({
+    versioning             = bool
+    lifecycle_ia_days      = number
+    lifecycle_glacier_days = number
+  }))
+  default = {}
+}
+
+variable "github_repo" {
+  description = "GitHub repository allowed to assume the CI role (format: org/repo)."
+  type        = string
+  default     = "alex-sanchez-public/aws"
+}
