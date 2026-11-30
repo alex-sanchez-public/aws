@@ -480,11 +480,16 @@ resource "kubernetes_service_account" "app" {
 # GitHub Actions OIDC — keyless CI auth
 ###############################################################################
 
-# GitHub's OIDC provider thumbprint (stable, managed by GitHub)
+# GitHub's OIDC thumbprints — both included for safe rotation.
+# AWS uses library CA trust for token.actions.githubusercontent.com (not thumbprint),
+# but both are kept here for correctness and future-proofing.
 resource "aws_iam_openid_connect_provider" "github" {
-  url             = "https://token.actions.githubusercontent.com"
-  client_id_list  = ["sts.amazonaws.com"]
-  thumbprint_list = ["6938fd4d98bab03faadb97b34396831e3780aea1"]
+  url            = "https://token.actions.githubusercontent.com"
+  client_id_list = ["sts.amazonaws.com"]
+  thumbprint_list = [
+    "6938fd4d98bab03faadb97b34396831e3780aea1", # pre-2023
+    "1c58a3a8518e8759bf075b76b750d4f2df264fcd",  # 2023+
+  ]
 }
 
 data "aws_iam_policy_document" "github_actions_trust" {
