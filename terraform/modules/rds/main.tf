@@ -168,6 +168,11 @@ resource "aws_db_instance" "main" {
   monitoring_interval          = 60
   monitoring_role_arn          = aws_iam_role.rds_enhanced_monitoring.arn
 
+  # IAM authentication — allows IRSA-based pods to connect without static passwords.
+  # Tokens are short-lived (15 min). Password auth remains active on the master user;
+  # create a separate rds_iam-granted DB user for app connections.
+  iam_database_authentication_enabled = true
+
   # Other
   auto_minor_version_upgrade  = true
   apply_immediately           = false
