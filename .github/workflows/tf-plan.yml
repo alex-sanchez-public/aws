@@ -32,6 +32,7 @@ env:
 jobs:
   plan:
     name: Terraform Plan
+    if: false # temporarily disabled — re-enable when CI/IAM setup is complete
     runs-on: ubuntu-latest
     defaults:
       run:
