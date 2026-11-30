@@ -14,10 +14,11 @@
 crash.log
 crash.*.log
 
-# tfvars with real values — use *.tfvars.example for templates
+# tfvars and backend config with real values — use *.template files as reference
 *.tfvars
 *.tfvars.json
 *.tfvars.local
+backend.hcl
 
 # Local plan files (the tfplan binary is not human-readable and
 # may contain sensitive data from the plan output)

@@ -51,7 +51,9 @@ jobs:
         run: |
           terraform init \
             -input=false \
-            -backend-config="key=primary/terraform.tfstate"
+            -backend-config="bucket=${{ secrets.TF_BACKEND_BUCKET }}" \
+            -backend-config="key=primary/terraform.tfstate" \
+            -backend-config="kms_key_id=${{ secrets.TF_BACKEND_KMS_KEY_ID }}"
 
       - name: Terraform Validate
         run: terraform validate -no-color

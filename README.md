@@ -158,11 +158,25 @@ aws iam put-user-policy \
    > The `eks-cluster-admin` IAM role is created automatically by Terraform —
    > no manual setup required.
 
-2. **Deploy the primary environment:**
+2. **Create your `backend.hcl`** from the provided template (gitignored — never committed):
+
+   ```bash
+   cp terraform/envs/primary/backend.hcl.template terraform/envs/primary/backend.hcl
+   # Fill in ACCOUNT_ID and KEY_ID using outputs from terraform/bootstrap
+   ```
+
+   Get the values:
+   ```bash
+   cd terraform/bootstrap
+   terraform output bucket_name   # → bucket
+   terraform output kms_key_arn   # → kms_key_id
+   ```
+
+3. **Deploy the primary environment:**
 
    ```bash
    cd terraform/envs/primary
-   terraform init
+   terraform init -backend-config=backend.hcl
    terraform plan  -var-file="terraform.tfvars"
    terraform apply -var-file="terraform.tfvars"
    ```

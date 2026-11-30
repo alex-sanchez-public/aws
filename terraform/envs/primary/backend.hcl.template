@@ -1,0 +1,15 @@
+###############################################################################
+# terraform/envs/primary/backend.hcl.template
+#
+# Copy to backend.hcl and fill in your values from bootstrap outputs:
+#   cd terraform/bootstrap && terraform output
+#
+# backend.hcl is .gitignored — never commit it.
+###############################################################################
+
+bucket         = "tf-state-primary-us-west-2-<ACCOUNT_ID>"
+key            = "primary/terraform.tfstate"
+region         = "us-west-2"
+dynamodb_table = "tf-lock-primary-us-west-2"
+encrypt        = true
+kms_key_id     = "arn:aws:kms:us-west-2:<ACCOUNT_ID>:key/<KEY_ID>"
