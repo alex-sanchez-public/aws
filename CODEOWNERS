@@ -1,0 +1,7 @@
+# CODEOWNERS
+# Order matters — the last matching rule takes precedence.
+# Format: <pattern> <owner> [<owner> ...]
+
+# Default owner for everything
+* @alex-sanchez-public
+
