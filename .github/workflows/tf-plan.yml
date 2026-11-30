@@ -79,56 +79,40 @@ jobs:
             -input=false \
             -no-color \
             -out=tfplan \
-            2>&1 | tee plan.txt
+            > plan.txt 2>&1
         continue-on-error: true
 
       - name: Post Plan as PR Comment
         uses: actions/github-script@v7
         env:
-          PLAN_OUTCOME: ${{ steps.plan.outcome }}
-          FMT_OUTCOME: ${{ steps.fmt.outcome }}
+          PLAN_OUTCOME:     ${{ steps.plan.outcome }}
+          FMT_OUTCOME:      ${{ steps.fmt.outcome }}
           VALIDATE_OUTCOME: ${{ steps.validate.outcome }}
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
-            const fs = require('fs');
-            const planText = fs.existsSync('${{ env.TF_WORKING_DIR }}/plan.txt')
-              ? fs.readFileSync('${{ env.TF_WORKING_DIR }}/plan.txt', 'utf8')
-              : '(plan output not available)';
-
-            const truncated = planText.length > 60000
-              ? planText.substring(0, 60000) + '\n\n... [truncated — see Actions log for full output]'
-              : planText;
-
-            const fmtIcon   = process.env.FMT_OUTCOME      === 'success' ? '✅' : '⚠️';
-            const initIcon  = '${{ steps.init.outcome }}'  === 'success' ? '✅' : '❌';
-            const valIcon   = process.env.VALIDATE_OUTCOME === 'success' ? '✅' : '❌';
-            const planIcon  = process.env.PLAN_OUTCOME     === 'success' ? '✅' : '❌';
+            const fmtIcon  = process.env.FMT_OUTCOME      === 'success' ? '✅' : '⚠️';
+            const initIcon = '${{ steps.init.outcome }}'  === 'success' ? '✅' : '❌';
+            const valIcon  = process.env.VALIDATE_OUTCOME === 'success' ? '✅' : '❌';
+            const planIcon = process.env.PLAN_OUTCOME     === 'success' ? '✅' : '❌';
 
             const body = [
               '## Terraform Plan — `terraform/envs/primary`',
               '',
-              `| Step | Result |`,
-              `|------|--------|`,
+              '| Step | Result |',
+              '|------|--------|',
               `| Format \`terraform fmt\` | ${fmtIcon} \`${ process.env.FMT_OUTCOME }\` |`,
               `| Init                    | ${initIcon} \`${{ steps.init.outcome }}\` |`,
               `| Validate                | ${valIcon} \`${ process.env.VALIDATE_OUTCOME }\` |`,
               `| Plan                    | ${planIcon} \`${ process.env.PLAN_OUTCOME }\` |`,
               '',
-              '<details><summary>Show Plan</summary>',
-              '',
-              '```hcl',
-              truncated,
-              '```',
-              '',
-              '</details>',
-              '',
-              `> Run \`${context.runId}\` · commit \`${context.sha.substring(0, 7)}\``,
+              `> Full plan output is available in the [Actions log](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}) (private).`,
+              `> Run \`${ context.runId }\` · commit \`${ context.sha.substring(0, 7) }\``,
             ].join('\n');
 
             const { data: comments } = await github.rest.issues.listComments({
-              owner: context.repo.owner,
-              repo:  context.repo.repo,
+              owner:        context.repo.owner,
+              repo:         context.repo.repo,
               issue_number: context.issue.number,
             });
             const existing = comments.find(c =>

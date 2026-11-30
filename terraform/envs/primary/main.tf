@@ -132,29 +132,29 @@ resource "aws_iam_role_policy" "eks_cluster_admin" {
 module "networking" {
   source = "../../modules/networking"
 
-  environment        = var.environment
-  aws_region         = var.aws_region
-  vpc_cidr           = var.vpc_cidr
-  cluster_name       = var.cluster_name
-  az_count           = var.az_count
+  environment  = var.environment
+  aws_region   = var.aws_region
+  vpc_cidr     = var.vpc_cidr
+  cluster_name = var.cluster_name
+  az_count     = var.az_count
 }
 
 module "eks" {
   source = "../../modules/eks"
 
-  environment                        = var.environment
-  cluster_name                       = var.cluster_name
-  cluster_version                    = var.cluster_version
-  cluster_admin_role_arn             = aws_iam_role.eks_cluster_admin.arn
-  vpc_id                             = module.networking.vpc_id
-  private_subnet_ids                 = module.networking.private_subnet_ids
+  environment                          = var.environment
+  cluster_name                         = var.cluster_name
+  cluster_version                      = var.cluster_version
+  cluster_admin_role_arn               = aws_iam_role.eks_cluster_admin.arn
+  vpc_id                               = module.networking.vpc_id
+  private_subnet_ids                   = module.networking.private_subnet_ids
   cluster_endpoint_public_access_cidrs = var.cluster_endpoint_public_access_cidrs
 }
 
 module "rds" {
   source = "../../modules/rds"
 
-  environment           = var.environment
+  environment          = var.environment
   db_name              = var.db_name
   db_username          = var.db_username
   db_subnet_ids        = module.networking.db_subnet_ids
@@ -165,25 +165,25 @@ module "rds" {
 module "secrets" {
   source = "../../modules/secrets"
 
-  environment                      = var.environment
-  secret_names                     = var.secret_names
-  oidc_provider_arn                = module.eks.oidc_provider_arn
-  oidc_provider_url                = module.eks.oidc_provider_url
-  app_namespace                    = var.app_namespace
-  app_service_account_name         = var.app_service_account_name
-  irsa_permission_boundary_arn     = module.eks.irsa_permission_boundary_arn
+  environment                  = var.environment
+  secret_names                 = var.secret_names
+  oidc_provider_arn            = module.eks.oidc_provider_arn
+  oidc_provider_url            = module.eks.oidc_provider_url
+  app_namespace                = var.app_namespace
+  app_service_account_name     = var.app_service_account_name
+  irsa_permission_boundary_arn = module.eks.irsa_permission_boundary_arn
 }
 
 module "s3" {
   source = "../../modules/s3"
 
-  environment                      = var.environment
-  bucket_configs                   = var.bucket_configs
-  oidc_provider_arn                = module.eks.oidc_provider_arn
-  oidc_provider_url                = module.eks.oidc_provider_url
-  app_namespace                    = var.app_namespace
-  app_service_account_name         = var.app_service_account_name
-  irsa_permission_boundary_arn     = module.eks.irsa_permission_boundary_arn
+  environment                  = var.environment
+  bucket_configs               = var.bucket_configs
+  oidc_provider_arn            = module.eks.oidc_provider_arn
+  oidc_provider_url            = module.eks.oidc_provider_url
+  app_namespace                = var.app_namespace
+  app_service_account_name     = var.app_service_account_name
+  irsa_permission_boundary_arn = module.eks.irsa_permission_boundary_arn
 }
 
 ###############################################################################
@@ -350,9 +350,9 @@ resource "kubernetes_manifest" "jwt_secret" {
         kind = "SecretStore"
       }
       target = {
-        name             = "jwt-secret"
-        creationPolicy   = "Owner"
-        deletionPolicy   = "Retain"
+        name           = "jwt-secret"
+        creationPolicy = "Owner"
+        deletionPolicy = "Retain"
       }
       data = [
         {
@@ -495,7 +495,7 @@ resource "aws_iam_openid_connect_provider" "github" {
   client_id_list = ["sts.amazonaws.com"]
   thumbprint_list = [
     "6938fd4d98bab03faadb97b34396831e3780aea1", # pre-2023
-    "1c58a3a8518e8759bf075b76b750d4f2df264fcd",  # 2023+
+    "1c58a3a8518e8759bf075b76b750d4f2df264fcd", # 2023+
   ]
 }
 
@@ -516,7 +516,7 @@ data "aws_iam_policy_document" "github_actions_trust" {
     condition {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = [
+      values = [
         "repo:${var.github_repo}:*",
         "repo:${local.github_owner}@*/${local.github_repo_name}@*:*",
       ]
@@ -614,9 +614,9 @@ resource "aws_iam_role_policy" "github_actions" {
       # ECR — push/pull for app images
       # -----------------------------------------------------------------------
       {
-        Sid    = "ECRAuth"
-        Effect = "Allow"
-        Action = ["ecr:GetAuthorizationToken"]
+        Sid      = "ECRAuth"
+        Effect   = "Allow"
+        Action   = ["ecr:GetAuthorizationToken"]
         Resource = "*"
       },
       {
