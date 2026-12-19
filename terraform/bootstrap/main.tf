@@ -12,12 +12,12 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 terraform {
-  required_version = ">= 1.6.0"
+  required_version = ">= 1.7.0"
 
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = ">= 5.40.0"
+      version = ">= 5.56, < 6.0"
     }
   }
 }
@@ -75,19 +75,25 @@ resource "aws_kms_key" "state" {
         Sid    = "AllowS3ServiceUse"
         Effect = "Allow"
         Principal = {
-          Service = "s3.amazonaws.com"
+          AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"
         }
         Action = [
           "kms:GenerateDataKey",
           "kms:Decrypt",
         ]
         Resource = "*"
+        Condition = {
+          StringEquals = {
+            "kms:CallerAccount" = data.aws_caller_identity.current.account_id
+            "kms:ViaService"    = "s3.${var.aws_region}.amazonaws.com"
+          }
+        }
       },
       {
         Sid    = "AllowDynamoDBServiceUse"
         Effect = "Allow"
         Principal = {
-          Service = "dynamodb.amazonaws.com"
+          AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"
         }
         Action = [
           "kms:GenerateDataKey",
@@ -95,6 +101,12 @@ resource "aws_kms_key" "state" {
           "kms:DescribeKey",
         ]
         Resource = "*"
+        Condition = {
+          StringEquals = {
+            "kms:CallerAccount" = data.aws_caller_identity.current.account_id
+            "kms:ViaService"    = "dynamodb.${var.aws_region}.amazonaws.com"
+          }
+        }
       },
     ]
   })
@@ -185,6 +197,18 @@ resource "aws_s3_bucket_policy" "state" {
         Condition = {
           StringNotEquals = {
             "s3:x-amz-server-side-encryption" = "aws:kms"
+          }
+        }
+      },
+      {
+        Sid       = "DenyWrongKMSKey"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:PutObject"
+        Resource  = "${aws_s3_bucket.state.arn}/*"
+        Condition = {
+          StringNotEquals = {
+            "s3:x-amz-server-side-encryption-aws-kms-key-id" = aws_kms_key.state.arn
           }
         }
       },

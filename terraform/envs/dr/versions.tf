@@ -4,12 +4,12 @@
 ################################################################################
 
 terraform {
-  required_version = ">= 1.6.0"
+  required_version = ">= 1.7.0"
 
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 5.0"
+      version = "~> 5.56"
     }
     kubernetes = {
       source  = "hashicorp/kubernetes"
@@ -19,17 +19,11 @@ terraform {
       source  = "hashicorp/helm"
       version = "~> 2.13"
     }
-    tls = {
-      source  = "hashicorp/tls"
-      version = "~> 4.0"
+    kubectl = {
+      source  = "alekc/kubectl"
+      version = "~> 2.1"
     }
   }
 
-  backend "s3" {
-    bucket         = "tf-state-eks-primary-us-east-1-ACCOUNT_ID"
-    key            = "primary/terraform.tfstate"
-    region         = "us-east-1"
-    dynamodb_table = "tf-lock-eks-primary-us-east-1"
-    encrypt        = true
-  }
+  backend "s3" {}
 }
