@@ -18,12 +18,14 @@ When two goals conflict, the higher one wins.
 
 ```
 terraform/
-├── bootstrap/          # One-time state backend (S3 + DynamoDB + KMS)
+├── bootstrap/          # One-time state backend (S3 + DynamoDB + KMS) + CI roles (ci-iam.tf)
 ├── envs/
-│   └── primary/        # us-west-2 environment (main.tf, variables.tf, outputs.tf)
+│   ├── primary/        # us-west-2 environment
+│   └── dr/             # us-east-1 disaster-recovery environment
 └── modules/
-    ├── eks/            # EKS cluster, Fargate profiles, IRSA boundary, add-ons
-    ├── networking/     # VPC, subnets, NAT, NACLs, flow logs
+    ├── alb-controller/ # AWS Load Balancer Controller (IRSA + Helm chart 3.8.0)
+    ├── eks/            # EKS cluster, Fargate profiles, IRSA boundary, control-plane logging
+    ├── networking/     # VPC, subnets, NAT, NACLs, flow logs, S3 endpoint
     ├── rds/            # PostgreSQL 16, KMS, subnet group, security group
     ├── s3/             # App buckets, KMS, lifecycle, public-access-block
     └── secrets/        # Secrets Manager, KMS, IRSA roles (app + ESO)
@@ -41,7 +43,7 @@ terraform/
 | **RDS** | db.t4g.micro, PostgreSQL 16, multi-AZ, `manage_master_user_password=true` | Smallest HA option; password never touches Terraform state |
 | **Credentials** | AWS Secrets Manager + IRSA via OIDC | Zero static keys in cluster or CI/CD; pod-level access via service accounts |
 | **KMS encryption** | Separate keys for EKS secrets, RDS, S3, Secrets Manager | Defense in depth; independent key rotation/revocation |
-| **Networking** | 3 AZs, public/private/db subnets, 1 NAT per AZ, NACLs on db subnet | HA, resilient NAT, restricted DB access from private CIDRs only |
+| **Networking** | 3 AZs, public/private/db subnets, NAT per AZ in primary (single shared NAT in DR), NACLs on db subnet | HA in primary, cost-conscious DR, restricted DB access from private CIDRs only |
 | **State backend** | S3 + DynamoDB lock (per region, TLS-only, encrypted) | Safe, durable remote state; prevents concurrent modifications |
 | **CI/CD** | GitHub Actions + OIDC (no AWS credentials in GitHub Secrets) | Passwordless authentication; roles scoped to plan/apply only |
 | **DR** | Passive standby in us-east-1 (read replica RDS, minimal EKS) | Multi-region resilience; promote read replica on failover |
@@ -52,17 +54,17 @@ terraform/
 
 | Role | Assumed by | Permissions |
 |------|-----------|-------------|
-| `eks-cluster-admin` | Terraform + human operators | EKS cluster admin access |
+| `<cluster_name>-cluster-admin` | Humans listed in `cluster_admin_principal_arns`; ARN exposed as `eks_cluster_admin_role_arn` | EKS cluster admin access |
 | `<env>-app` | `production/app` service account (IRSA) | Secrets Manager read + RDS IAM auth |
 | `<env>-external-secrets-operator` | ESO pod (IRSA) | Secrets Manager read (sync only) |
-| `<env>-app-secrets-reader` | Available for K8s-native consumers | Secrets Manager read |
-| `github-actions` | GitHub Actions workflows (OIDC) | EKS describe + ECR push/pull |
+| `github-actions-plan` (bootstrap) | `tf-plan.yml` via OIDC | Plan-only Terraform execution |
+| `github-actions-apply` (bootstrap) | `tf-apply.yml` via OIDC | Terraform apply behind `production` approval |
 
 ---
 
 ## Bootstrap (One-Time Per Region)
 
-Before deploying any environment, initialize Terraform state backend:
+Before deploying any environment, create the state backend and the two CI roles (GitHub Actions OIDC trust):
 
 ```bash
 cd terraform/bootstrap
@@ -72,12 +74,20 @@ terraform apply \
   -var="aws_region=us-west-2"
 ```
 
-Save all three outputs — you will need them in the next step:
+Save the backend outputs — you will need them for `backend.hcl`:
 
 ```bash
 terraform output bucket_name   # tf-state-primary-us-west-2-<ACCOUNT_ID>
 terraform output kms_key_arn   # arn:aws:kms:us-west-2:<ACCOUNT_ID>:key/<KEY_ID>
 terraform output table_name    # tf-lock-primary-us-west-2
+```
+
+Bootstrap also creates the two CI roles. Save their ARNs for the GitHub secrets
+(see [CI/CD](#github-actions-oidc-cicd)):
+
+```bash
+terraform output github_actions_plan_role_arn
+terraform output github_actions_apply_role_arn
 ```
 
 > If you lose the KMS key ARN, retrieve it with:
@@ -86,20 +96,17 @@ terraform output table_name    # tf-lock-primary-us-west-2
 > aws kms describe-key --key-id alias/tf-state-primary-us-west-2 --query 'KeyMetadata.Arn'
 > ```
 
-Hard-code all three outputs into `envs/primary/main.tf` backend block:
+Backend values are **not** hard-coded in `.tf` files. Each environment declares an
+empty `backend "s3" {}` block (see `versions.tf`); you supply the values at init time:
 
-```hcl
-terraform {
-  backend "s3" {
-    bucket         = "tf-state-primary-us-west-2-<ACCOUNT_ID>"  # from bootstrap
-    key            = "primary/terraform.tfstate"
-    region         = "us-west-2"
-    encrypt        = true
-    kms_key_id     = "arn:aws:kms:us-west-2:<ACCOUNT_ID>:key/<KEY_ID>"  # from bootstrap
-    dynamodb_table = "tf-lock-primary-us-west-2"  # from bootstrap
-  }
-}
+```bash
+cp terraform/envs/primary/backend.hcl.template terraform/envs/primary/backend.hcl
+# fill in bucket / kms_key_id / dynamodb_table from the bootstrap outputs above
+terraform init -backend-config=backend.hcl
 ```
+
+The state key is `<environment>/terraform.tfstate` (e.g. `primary/terraform.tfstate`,
+`dr/terraform.tfstate`).
 
 > **Why `kms_key_id` is required:** the state bucket policy enforces SSE-KMS on every
 > `PutObject`. Terraform's default `encrypt = true` uses SSE-S3 (AES256), which
@@ -161,12 +168,13 @@ aws iam put-user-policy \
    | Variable | Example |
    |---|---|
    | `cluster_name` | `"my-eks-cluster"` |
+   | `cluster_endpoint_public_access_cidrs` | `["203.0.113.10/32"]` — your office/VPN CIDR |
+   | `cluster_admin_principal_arns` | `["arn:aws:iam::<ACCOUNT_ID>:role/<ADMIN_ROLE>"]` |
    | `db_name` | `"appdb"` |
    | `db_username` | `"appuser"` |
-   | `github_repo` | `"my-org/my-repo"` |
 
-   > The `eks-cluster-admin` IAM role is created automatically by Terraform —
-   > no manual setup required.
+   > The `<cluster_name>-cluster-admin` IAM role is created automatically by Terraform;
+   > its ARN is the `eks_cluster_admin_role_arn` output.
 
 2. **Create your `backend.hcl`** from the provided template (gitignored — never committed):
 
@@ -200,6 +208,8 @@ aws iam put-user-policy \
   - Public (3): internet-facing, NAT gateways, ALB
   - Private (3): EKS Fargate pods, app workloads
   - DB (3): RDS only, no default route, NACLs allow 5432 from private CIDRs
+- **NAT**: primary = one NAT gateway per AZ; DR = single shared NAT (`single_nat_gateway = true` by default)
+- **S3 gateway endpoint**: private subnets reach S3 without NAT data-processing charges
 
 ---
 
@@ -207,15 +217,16 @@ aws iam put-user-policy \
 
 **Cluster features:**
 
-- Kubernetes 1.37
+- Kubernetes 1.37, `upgrade_policy = STANDARD` (planned minor-version upgrades)
 - Fargate profiles: `kube-system`, `default`, `production`, `staging`, `external-secrets`
 - KMS envelope encryption for Kubernetes secrets
 - OIDC provider for IRSA
 - IRSA permission boundary on all pod roles (prevents privilege escalation)
 
-**ALB Ingress Controller** (Helm-deployed):
+**ALB Ingress Controller** (deployed by `modules/alb-controller` — Terraform-managed Helm release, chart 3.8.0):
 
-- IRSA role: `sts:AssumeRoleWithWebIdentity` from OIDC provider
+- IRSA role: `sts:AssumeRoleWithWebIdentity` from the cluster OIDC provider
+- Upstream controller IAM policy kept verbatim in `modules/alb-controller/alb-controller-policy.json`
 - Manages AWS ALBs from Kubernetes Ingress resources
 
 ---
@@ -259,22 +270,26 @@ aws iam put-user-policy \
 
 ## GitHub Actions OIDC CI/CD
 
+> **Workflows are disabled by default.** `tf-plan.yml` and `tf-apply.yml` carry an
+> `if: ${{ false }}` job guard. Remove the guard once the repository secrets below
+> exist (the CI roles themselves are created by the bootstrap apply).
+
 ### How it works
 
 GitHub Actions mints a short-lived OIDC token per workflow run. The token is exchanged for temporary AWS credentials via `AssumeRoleWithWebIdentity` — no static keys stored anywhere.
 
-The IAM OIDC provider and `github-actions` role are **created by Terraform** (no manual setup needed). The role trust policy is scoped to this repository only.
+The OIDC provider and both CI roles are **created by Terraform** in `terraform/bootstrap/ci-iam.tf` (no manual setup needed). Plan and apply are separate identities, so a PR run can never apply.
 
 ### Workflows
 
 **`tf-plan.yml`** (PR trigger):
-- Authenticates via OIDC → `github-actions` role
+- Authenticates via OIDC → `github-actions-plan` role
 - Runs `terraform init`, `fmt -check`, `validate`, `plan`
 - Posts plan output as PR comment (truncated if >60KB)
 - Fails if plan fails
 
 **`tf-apply.yml`** (push to `main`):
-- Authenticates via OIDC → `github-actions` role
+- Authenticates via OIDC → `github-actions-apply` role
 - Runs `terraform init`, `validate`, `apply -auto-approve`
 - Environment guard: `production` (manual approval gated in GitHub)
 
@@ -284,15 +299,17 @@ The IAM OIDC provider and `github-actions` role are **created by Terraform** (no
 
 ### GitHub Secrets required
 
-Add two repository secrets under **Settings → Secrets and variables → Actions**:
+Add five repository secrets under **Settings → Secrets and variables → Actions**:
 
 | Secret | Value | How to get it |
 |--------|-------|---------------|
-| `TF_PLAN_ROLE_ARN` | `arn:aws:iam::<ACCOUNT_ID>:role/github-actions` | `terraform output github_actions_role_arn` |
-| `TF_APPLY_ROLE_ARN` | `arn:aws:iam::<ACCOUNT_ID>:role/github-actions` | `terraform output github_actions_role_arn` |
+| `TF_PLAN_ROLE_ARN` | plan role ARN | `cd terraform/bootstrap && terraform output github_actions_plan_role_arn` |
+| `TF_APPLY_ROLE_ARN` | apply role ARN | `cd terraform/bootstrap && terraform output github_actions_apply_role_arn` |
+| `TF_BACKEND_BUCKET` | state bucket name | `terraform output bucket_name` |
+| `TF_BACKEND_LOCK_TABLE` | lock table name | `terraform output table_name` |
+| `TF_BACKEND_KMS_KEY_ARN` | state KMS key ARN | `terraform output kms_key_arn` |
 
-> Run `terraform output github_actions_role_arn` after the first apply to get the exact ARN.
-> Never commit the ARN directly — always use secrets.
+> Never commit ARNs directly — always use secrets.
 
 **No `AWS_ACCESS_KEY_ID` or `AWS_SECRET_ACCESS_KEY` ever stored.**
 
@@ -302,34 +319,42 @@ Add two repository secrets under **Settings → Secrets and variables → Action
 
 ```bash
 cd terraform/envs/dr
-terraform init
+cp terraform.tfvars.template terraform.tfvars   # fill in, incl. primary_db_instance_arn
+cp backend.hcl.template backend.hcl             # DR bucket: tf-state-dr-us-east-1-<ACCOUNT_ID>
+terraform init -backend-config=backend.hcl
 terraform apply -var-file="terraform.tfvars"
 ```
 
+Required input beyond primary: `primary_db_instance_arn` — the primary RDS instance ARN
+whose automated backups are replicated into DR
+(`aws_db_instance_automated_backups_replication`), so the replica can be rebuilt or
+promoted from replicated backups.
+
 **DR differs from primary:**
 
-- Region: us-east-1 (3 AZs)
-- RDS: read replica of primary (promotes to standalone on failover)
+- Region: us-east-1 (3 AZs), VPC CIDR 10.1.0.0/16
+- RDS: read replica of primary; automated backup replication from primary; promotes to standalone on failover
 - EKS: minimal Fargate cluster (scale up on failover)
-- Same VPC CIDR range: 10.1.0.0/16
+- Networking: single shared NAT gateway (`single_nat_gateway = true` by default) to cut idle cost
+- State: separate bucket and key (`dr/terraform.tfstate`)
 
 **Failover procedure** (manual):
 
-1. Promote RDS read replica to standalone primary
-2. Update DNS to point to DR ALB
+1. Promote the RDS read replica to standalone:
+   `aws rds promote-read-replica --db-instance-identifier <dr-replica-id> --region us-east-1`
+2. Update DNS to point to the DR ALB
 3. Scale up EKS Fargate profiles in DR region
-4. Verify pod connectivity to promoted RDS instance
+4. Verify pod connectivity to the promoted RDS instance
 
 ---
 
 ## Deployment Checklist
 
-- [ ] Bootstrap state backend (`terraform/bootstrap`)
-- [ ] Hardcode backend values in `envs/primary/main.tf` backend block
-- [ ] Run `terraform apply` in `envs/primary`
-- [ ] Configure kubectl: `aws eks update-kubeconfig --role-arn arn:aws:iam::<ACCOUNT_ID>:role/eks-cluster-admin`
+- [ ] Bootstrap state backend + CI roles (`terraform/bootstrap`)
+- [ ] Create `backend.hcl` from the template; run `terraform apply` in `envs/primary`
+- [ ] Configure kubectl: `aws eks update-kubeconfig --name <cluster_name> --role-arn "$(terraform -chdir=terraform/envs/primary output -raw eks_cluster_admin_role_arn)"`
 - [ ] Verify all pods running: `kubectl get pods -A`
-- [ ] Add `TF_PLAN_ROLE_ARN` and `TF_APPLY_ROLE_ARN` GitHub repository secrets (value from `terraform output github_actions_role_arn`)
+- [ ] Add the five repository secrets (see CI/CD section), then remove the `if: ${{ false }}` guards from `tf-plan.yml` / `tf-apply.yml`
 - [ ] Create a PR touching `terraform/` → verify `tf-plan.yml` authenticates via OIDC and posts plan comment
 - [ ] Merge to main → verify `tf-apply.yml` runs cleanly
 - [ ] Test RDS IAM auth from pod (see Verification section)
@@ -373,7 +398,7 @@ After `terraform apply`:
    aws eks update-kubeconfig \
      --region us-west-2 \
      --name <cluster_name> \
-     --role-arn arn:aws:iam::<ACCOUNT_ID>:role/eks-cluster-admin
+     --role-arn "$(terraform output -raw eks_cluster_admin_role_arn)"
    kubectl cluster-info
    kubectl get pods -A
    ```
@@ -445,7 +470,7 @@ The External Secrets helm chart generates self-signed webhook certificates at de
 **For production deployments**, install cert-manager and enable it in the External Secrets helm values:
 
 ```hcl
-# In terraform/envs/primary/main.tf, add to helm_release.external_secrets:
+# In terraform/envs/primary/addons.tf, add to helm_release.external_secrets:
 set {
   name  = "certManager.enabled"
   value = "true"
