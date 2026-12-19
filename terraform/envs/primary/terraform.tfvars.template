@@ -31,9 +31,6 @@ secret_names = [
   "external-api-key",
 ]
 
-# GitHub Actions OIDC
-# Format: "org/repo" — scopes the github-actions IAM role to this repo only.
-github_repo = "<your-github-org>/<your-repo>"
 
 # External Secrets Operator (defaults match helm chart — change only if customised)
 external_secrets_namespace       = "external-secrets"

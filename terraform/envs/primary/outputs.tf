@@ -48,7 +48,3 @@ output "app_irsa_role_arn" {
   value       = aws_iam_role.app.arn
 }
 
-output "github_actions_role_arn" {
-  description = "IAM role ARN for GitHub Actions OIDC — use in aws-actions/configure-aws-credentials"
-  value       = aws_iam_role.github_actions.arn
-}
