@@ -33,6 +33,12 @@ resource "aws_kms_key" "eks" {
         }
         Action   = "kms:*"
         Resource = "*"
+        Condition = {
+          StringEquals = {
+            "kms:CallerAccount" = data.aws_caller_identity.current.account_id
+            "kms:ViaService"    = "eks.${data.aws_region.current.name}.amazonaws.com"
+          }
+        }
       },
       {
         Sid    = "AllowEKSClusterRole"
@@ -47,8 +53,15 @@ resource "aws_kms_key" "eks" {
           "kms:Decrypt",
           "kms:Encrypt",
           "kms:ReEncrypt*",
+          "kms:CreateGrant",
         ]
         Resource = "*"
+        Condition = {
+          StringEquals = {
+            "kms:CallerAccount" = data.aws_caller_identity.current.account_id
+            "kms:ViaService"    = "eks.${data.aws_region.current.name}.amazonaws.com"
+          }
+        }
       },
     ]
   })
@@ -136,7 +149,7 @@ resource "aws_security_group_rule" "cluster_ingress_self" {
 
 resource "aws_cloudwatch_log_group" "eks" {
   name              = "/aws/eks/${var.cluster_name}/cluster"
-  retention_in_days = 90
+  retention_in_days = var.cluster_log_retention_days
 
   tags = merge(var.tags, {
     Name = "/aws/eks/${var.cluster_name}/cluster"
@@ -176,9 +189,11 @@ resource "aws_eks_cluster" "this" {
     "api",
     "audit",
     "authenticator",
-    "controllerManager",
-    "scheduler",
   ]
+
+  upgrade_policy {
+    support_type = "STANDARD"
+  }
 
   depends_on = [
     aws_iam_role_policy_attachment.cluster_amazon_eks_cluster_policy,
@@ -300,20 +315,11 @@ resource "aws_eks_fargate_profile" "app" {
   pod_execution_role_arn = aws_iam_role.fargate_pod_execution.arn
   subnet_ids             = var.private_subnet_ids
 
-  selector {
-    namespace = "default"
-  }
-
-  selector {
-    namespace = "production"
-  }
-
-  selector {
-    namespace = "staging"
-  }
-
-  selector {
-    namespace = "external-secrets"
+  dynamic "selector" {
+    for_each = toset(var.fargate_app_namespaces)
+    content {
+      namespace = selector.value
+    }
   }
 
   depends_on = [
@@ -392,22 +398,6 @@ resource "aws_eks_addon" "vpc_cni" {
   })
 }
 
-resource "aws_eks_addon" "pod_identity_agent" {
-  cluster_name = aws_eks_cluster.this.name
-  addon_name   = "eks-pod-identity-agent"
-
-  resolve_conflicts_on_create = "OVERWRITE"
-  resolve_conflicts_on_update = "OVERWRITE"
-
-  depends_on = [
-    aws_eks_fargate_profile.system,
-    aws_eks_fargate_profile.app,
-  ]
-
-  tags = merge(var.tags, {
-    Name = "${var.cluster_name}-addon-eks-pod-identity-agent"
-  })
-}
 
 # ─────────────────────────────────────────────────────────────────────────────
 # ─────────────────────────────────────────────────────────────────────────────
@@ -426,6 +416,7 @@ resource "aws_iam_policy" "irsa_permission_boundary" {
         Action = [
           "secretsmanager:GetSecretValue",
           "secretsmanager:DescribeSecret",
+          "secretsmanager:ListSecretVersionIds",
           "s3:GetObject",
           "s3:PutObject",
           "s3:DeleteObject",
@@ -434,18 +425,35 @@ resource "aws_iam_policy" "irsa_permission_boundary" {
           "kms:GenerateDataKey*",
           "elasticloadbalancing:*",
           "ec2:Describe*",
+          "ec2:GetCoipPoolUsage",
+          "ec2:GetSecurityGroupsForVpc",
+          "ec2:DescribeCoipPools",
+          "ec2:ValidateSecurityGroupQuotasForInterface",
+          "ec2:DescribeIpamPools",
+          "ec2:DescribeRouteTables",
           "ec2:CreateSecurityGroup",
           "ec2:DeleteSecurityGroup",
           "ec2:AuthorizeSecurityGroupIngress",
           "ec2:RevokeSecurityGroupIngress",
           "ec2:CreateTags",
           "ec2:DeleteTags",
+          "acm:ListCertificates",
+          "acm:DescribeCertificate",
+          "iam:ListServerCertificates",
+          "iam:GetServerCertificate",
+          "cognito-idp:DescribeUserPoolClient",
+          "waf-regional:GetWebACL",
+          "waf-regional:GetWebACLForResource",
+          "waf-regional:AssociateWebACL",
+          "waf-regional:DisassociateWebACL",
           "wafv2:GetWebACL",
           "wafv2:GetWebACLForResource",
           "wafv2:AssociateWebACL",
           "wafv2:DisassociateWebACL",
           "shield:GetSubscriptionState",
           "shield:DescribeProtection",
+          "shield:CreateProtection",
+          "shield:DeleteProtection",
           "rds:DescribeDBInstances",
           "rds-db:connect",
           "iam:CreateServiceLinkedRole"

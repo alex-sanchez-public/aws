@@ -6,7 +6,11 @@ variable "cluster_name" {
 variable "cluster_version" {
   description = "Kubernetes version for the EKS cluster."
   type        = string
-  default     = "1.31"
+
+  validation {
+    condition     = can(regex("^1\\.[0-9]+$", var.cluster_version))
+    error_message = "The cluster version must use the 1.x format."
+  }
 }
 
 variable "vpc_id" {
@@ -22,7 +26,11 @@ variable "private_subnet_ids" {
 variable "cluster_endpoint_public_access_cidrs" {
   description = "List of CIDR blocks that may access the cluster public endpoint."
   type        = list(string)
-  default     = ["0.0.0.0/0"]
+
+  validation {
+    condition     = length(var.cluster_endpoint_public_access_cidrs) > 0 && !contains(var.cluster_endpoint_public_access_cidrs, "0.0.0.0/0")
+    error_message = "Provide at least one restricted CIDR; 0.0.0.0/0 is not allowed."
+  }
 }
 
 variable "tags" {
@@ -38,4 +46,14 @@ variable "cluster_admin_role_arn" {
 variable "environment" {
   description = "Deployment environment name (e.g. production, staging)."
   type        = string
+}
+variable "fargate_app_namespaces" {
+  description = "Namespaces assigned to the application Fargate profile."
+  type        = list(string)
+}
+
+variable "cluster_log_retention_days" {
+  description = "Number of days to retain EKS control-plane logs."
+  type        = number
+  default     = 90
 }
