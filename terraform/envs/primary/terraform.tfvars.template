@@ -15,9 +15,8 @@ az_count = 3
 
 # EKS
 cluster_name    = "<your-cluster-name>"       # e.g. "my-eks-cluster"
-cluster_version = "1.30"
-# Restrict to your IP(s) in production — 0.0.0.0/0 is open to the internet
-cluster_endpoint_public_access_cidrs = ["0.0.0.0/0"]
+cluster_version = "1.37"
+cluster_endpoint_public_access_cidrs = ["203.0.113.10/32"]  # replace with your office/VPN CIDR
 
 # RDS
 db_name     = "<your-db-name>"                # e.g. "appdb"

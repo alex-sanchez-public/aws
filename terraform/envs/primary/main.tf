@@ -27,6 +27,8 @@ module "eks" {
   vpc_id                               = module.networking.vpc_id
   private_subnet_ids                   = module.networking.private_subnet_ids
   cluster_endpoint_public_access_cidrs = var.cluster_endpoint_public_access_cidrs
+  fargate_app_namespaces               = distinct([var.app_namespace, var.external_secrets_namespace])
+  cluster_log_retention_days           = var.cluster_log_retention_days
 }
 
 module "rds" {

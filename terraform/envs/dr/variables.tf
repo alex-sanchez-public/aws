@@ -7,6 +7,11 @@ variable "environment" {
   type        = string
 }
 
+variable "cluster_log_retention_days" {
+  description = "Number of days to retain EKS control-plane logs."
+  type        = number
+  default     = 90
+}
 variable "project_name" {
   description = "Project identifier"
   type        = string
@@ -39,13 +44,17 @@ variable "cluster_name" {
 variable "cluster_version" {
   description = "Kubernetes version"
   type        = string
-  default     = "1.30"
+  default     = "1.37"
 }
 
 variable "cluster_endpoint_public_access_cidrs" {
   description = "CIDR blocks allowed to access cluster endpoint"
   type        = list(string)
-  default     = ["0.0.0.0/0"]
+
+  validation {
+    condition     = length(var.cluster_endpoint_public_access_cidrs) > 0 && !contains(var.cluster_endpoint_public_access_cidrs, "0.0.0.0/0")
+    error_message = "Provide at least one restricted CIDR; 0.0.0.0/0 is not allowed."
+  }
 }
 
 variable "cluster_admin_principal_arns" {
