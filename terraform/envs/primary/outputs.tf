@@ -35,7 +35,7 @@ output "external_secrets_irsa_role_arn" {
 
 output "alb_controller_role_arn" {
   description = "IRSA role ARN for ALB Controller"
-  value       = aws_iam_role.alb_controller.arn
+  value       = module.alb_controller.role_arn
 }
 
 output "rds_db_instance_arn" {
