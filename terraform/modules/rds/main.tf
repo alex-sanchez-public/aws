@@ -3,15 +3,6 @@
 # Production PostgreSQL 16 RDS module
 ###############################################################################
 
-terraform {
-  required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = ">= 5.0"
-    }
-  }
-  required_version = ">= 1.5"
-}
 
 ###############################################################################
 # KMS key — dedicated to this RDS instance
@@ -152,11 +143,11 @@ resource "aws_db_instance" "main" {
   multi_az               = true
 
   # Backup
-  backup_retention_period   = 7
-  backup_window             = "03:00-04:00"
-  maintenance_window        = "mon:04:00-mon:05:00"
-  copy_tags_to_snapshot     = true
-  delete_automated_backups  = false
+  backup_retention_period  = 7
+  backup_window            = "03:00-04:00"
+  maintenance_window       = "mon:04:00-mon:05:00"
+  copy_tags_to_snapshot    = true
+  delete_automated_backups = false
 
   # Snapshots & protection
   deletion_protection       = true
@@ -174,8 +165,8 @@ resource "aws_db_instance" "main" {
   iam_database_authentication_enabled = true
 
   # Other
-  auto_minor_version_upgrade  = true
-  apply_immediately           = false
+  auto_minor_version_upgrade      = true
+  apply_immediately               = false
   enabled_cloudwatch_logs_exports = ["postgresql", "upgrade"]
 
   tags = {

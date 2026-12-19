@@ -3,14 +3,6 @@
 # Secrets Manager secrets + KMS key + IRSA role for app-secrets-reader
 # ─────────────────────────────────────────────────────────────────────────────
 
-terraform {
-  required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = ">= 5.0"
-    }
-  }
-}
 
 data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
@@ -161,9 +153,9 @@ data "aws_iam_policy_document" "app_secrets_reader_inline" {
   }
 
   statement {
-    sid     = "AllowDecryptWithSecretsKMS"
-    effect  = "Allow"
-    actions = ["kms:Decrypt"]
+    sid       = "AllowDecryptWithSecretsKMS"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt"]
     resources = [aws_kms_key.secrets.arn]
   }
 }
