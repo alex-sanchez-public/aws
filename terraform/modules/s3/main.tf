@@ -3,14 +3,6 @@
 # Application S3 buckets with KMS encryption, versioning, lifecycle policies
 # ─────────────────────────────────────────────────────────────────────────────
 
-terraform {
-  required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = ">= 5.0"
-    }
-  }
-}
 
 data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}

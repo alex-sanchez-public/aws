@@ -3,15 +3,6 @@
 # VPC, subnets, IGW, NAT GWs, route tables, NACLs, VPC flow logs
 ################################################################################
 
-terraform {
-  required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = ">= 5.40.0"
-    }
-  }
-  required_version = ">= 1.7.0"
-}
 
 locals {
   # Slice AZs down to az_count

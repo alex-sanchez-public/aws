@@ -27,7 +27,7 @@ variable "db_username" {
   type        = string
 
   validation {
-    condition     = can(regex("^[a-zA-Z][a-zA-Z0-9_]{0,15}$", var.db_username)) && !contains(
+    condition = can(regex("^[a-zA-Z][a-zA-Z0-9_]{0,15}$", var.db_username)) && !contains(
       ["postgres", "admin", "root", "master", "rdsadmin", "rdsrepladmin"],
       lower(var.db_username)
     )
