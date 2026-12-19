@@ -9,16 +9,26 @@
 
 
 resource "aws_iam_role" "eks_cluster_admin" {
-  name        = "eks-cluster-admin"
+  name        = "${var.cluster_name}-cluster-admin"
   description = "Cluster-admin role for EKS; assumed by Terraform and human operators."
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Principal = { AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root" }
-      Action    = "sts:AssumeRole"
-    }]
+    Statement = concat(
+      [{
+        Effect    = "Allow"
+        Principal = { AWS = var.cluster_admin_principal_arns }
+        Action    = "sts:AssumeRole"
+        Condition = {
+          Bool = { "aws:MultiFactorAuthPresent" = "true" }
+        }
+      }],
+      length(var.ci_role_arns) > 0 ? [{
+        Effect    = "Allow"
+        Principal = { AWS = var.ci_role_arns }
+        Action    = "sts:AssumeRole"
+      }] : []
+    )
   })
 
   tags = {
