@@ -99,8 +99,3 @@ variable "bucket_configs" {
   default = {}
 }
 
-variable "github_repo" {
-  description = "GitHub repository allowed to assume the CI role (format: org/repo)."
-  type        = string
-  default     = "alex-sanchez-public/aws"
-}

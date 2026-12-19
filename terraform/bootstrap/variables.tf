@@ -40,3 +40,19 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "manage_ci_iam" {
+  description = "Whether this bootstrap manages the account-unique GitHub Actions OIDC provider and CI roles."
+  type        = bool
+  default     = false
+}
+
+variable "github_repo" {
+  description = "GitHub repository allowed to assume CI roles (format: owner/repo)."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[^/]+/[^/]+$", var.github_repo))
+    error_message = "github_repo must be in owner/repo format."
+  }
+}
