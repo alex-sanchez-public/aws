@@ -53,6 +53,7 @@ bucket_configs = {
     versioning             = true
     lifecycle_ia_days      = 90
     lifecycle_glacier_days = 180
+    intelligent_tiering    = true
   }
   app-logs = {
     versioning             = true

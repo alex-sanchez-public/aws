@@ -62,13 +62,22 @@ variable "db_username" {
 variable "secret_names" {
   description = "List of Secrets Manager secret paths"
   type        = list(string)
-  default     = []
+
+  validation {
+    condition     = length(var.secret_names) > 0
+    error_message = "secret_names must contain at least one secret name."
+  }
 }
 
 variable "app_namespace" {
   description = "Kubernetes namespace for app workloads"
   type        = string
-  default     = "default"
+  default     = "production"
+
+  validation {
+    condition     = var.app_namespace != "default" && !startswith(var.app_namespace, "kube-")
+    error_message = "app_namespace must not be default or start with kube-."
+  }
 }
 
 variable "app_service_account_name" {
@@ -95,8 +104,13 @@ variable "bucket_configs" {
     versioning             = bool
     lifecycle_ia_days      = number
     lifecycle_glacier_days = number
+    intelligent_tiering    = optional(bool, false)
   }))
-  default = {}
+
+  validation {
+    condition     = length(var.bucket_configs) > 0
+    error_message = "bucket_configs must contain at least one bucket configuration."
+  }
 }
 
 variable "cluster_admin_principal_arns" {

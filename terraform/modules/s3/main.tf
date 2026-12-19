@@ -35,21 +35,25 @@ resource "aws_kms_key" "bucket" {
         Sid    = "AllowS3ServiceUse"
         Effect = "Allow"
         Principal = {
-          Service = "s3.amazonaws.com"
+          AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"
         }
         Action = [
           "kms:GenerateDataKey*",
           "kms:Decrypt"
         ]
         Resource = "*"
+        Condition = {
+          StringEquals = {
+            "kms:CallerAccount" = data.aws_caller_identity.current.account_id
+            "kms:ViaService"    = "s3.${data.aws_region.current.name}.amazonaws.com"
+          }
+        }
       }
     ]
   })
 
   tags = {
-    Environment = var.environment
-    BucketName  = "${var.environment}-${each.key}-${data.aws_caller_identity.current.account_id}"
-    ManagedBy   = "terraform"
+    BucketName = "${var.environment}-${each.key}-${data.aws_caller_identity.current.account_id}"
   }
 }
 
@@ -71,9 +75,7 @@ resource "aws_s3_bucket" "this" {
   force_destroy = false
 
   tags = {
-    Environment = var.environment
-    BucketRole  = each.key
-    ManagedBy   = "terraform"
+    BucketRole = each.key
   }
 }
 
@@ -141,14 +143,28 @@ resource "aws_s3_bucket_lifecycle_configuration" "this" {
 
     filter {}
 
-    transition {
-      days          = each.value.lifecycle_ia_days
-      storage_class = "STANDARD_IA"
+    dynamic "transition" {
+      for_each = each.value.intelligent_tiering ? [true] : []
+      content {
+        days          = 0
+        storage_class = "INTELLIGENT_TIERING"
+      }
     }
 
-    transition {
-      days          = each.value.lifecycle_glacier_days
-      storage_class = "GLACIER"
+    dynamic "transition" {
+      for_each = each.value.intelligent_tiering ? [] : [true]
+      content {
+        days          = each.value.lifecycle_ia_days
+        storage_class = "STANDARD_IA"
+      }
+    }
+
+    dynamic "transition" {
+      for_each = each.value.intelligent_tiering ? [] : [true]
+      content {
+        days          = each.value.lifecycle_glacier_days
+        storage_class = "GLACIER"
+      }
     }
 
     noncurrent_version_transition {
@@ -163,6 +179,10 @@ resource "aws_s3_bucket_lifecycle_configuration" "this" {
 
     noncurrent_version_expiration {
       noncurrent_days = each.value.lifecycle_glacier_days * 2
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
     }
   }
 }
@@ -200,53 +220,16 @@ resource "aws_s3_bucket_policy" "this" {
   })
 }
 
-# ─────────────────────────────────────────────────────────────────────────────
-# IRSA role – app-s3-access
-# ─────────────────────────────────────────────────────────────────────────────
-
-data "aws_iam_policy_document" "irsa_assume_role" {
-  statement {
-    effect  = "Allow"
-    actions = ["sts:AssumeRoleWithWebIdentity"]
-
-    principals {
-      type        = "Federated"
-      identifiers = [var.oidc_provider_arn]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "${var.oidc_provider_url}:sub"
-      values   = ["system:serviceaccount:${var.app_namespace}:${var.app_service_account_name}"]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "${var.oidc_provider_url}:aud"
-      values   = ["sts.amazonaws.com"]
-    }
-  }
-}
-
-resource "aws_iam_role" "app_s3_access" {
-  name                 = "${var.environment}-app-s3-access"
-  assume_role_policy   = data.aws_iam_policy_document.irsa_assume_role.json
-  permissions_boundary = var.irsa_permission_boundary_arn
-
-  tags = {
-    Environment = var.environment
-    ManagedBy   = "terraform"
-  }
-}
-
 data "aws_iam_policy_document" "app_s3_access" {
   statement {
     sid    = "BucketObjectAccess"
     effect = "Allow"
     actions = [
       "s3:GetObject",
+      "s3:GetObjectVersion",
       "s3:PutObject",
       "s3:DeleteObject",
+      "s3:DeleteObjectVersion",
     ]
     resources = [
       for name, _ in var.bucket_configs :
@@ -255,33 +238,28 @@ data "aws_iam_policy_document" "app_s3_access" {
   }
 
   statement {
-    sid    = "BucketListAccess"
-    effect = "Allow"
-    actions = [
-      "s3:ListBucket",
-    ]
-    resources = [
-      for name, _ in var.bucket_configs :
-      "arn:aws:s3:::${var.environment}-${name}-${data.aws_caller_identity.current.account_id}"
-    ]
+    sid       = "BucketListAccess"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = [for name, _ in var.bucket_configs : "arn:aws:s3:::${var.environment}-${name}-${data.aws_caller_identity.current.account_id}"]
   }
 
   statement {
     sid    = "KMSDecryptEncrypt"
     effect = "Allow"
     actions = [
-      "kms:GenerateDataKey*",
       "kms:Decrypt",
+      "kms:GenerateDataKey*",
+      "kms:Encrypt",
+      "kms:DescribeKey",
+      "kms:ReEncrypt*",
     ]
-    resources = [
-      for name, _ in var.bucket_configs :
-      aws_kms_key.bucket[name].arn
-    ]
+    resources = [for name, _ in var.bucket_configs : aws_kms_key.bucket[name].arn]
   }
 }
 
-resource "aws_iam_role_policy" "app_s3_access" {
-  name   = "${var.environment}-app-s3-access"
-  role   = aws_iam_role.app_s3_access.id
-  policy = data.aws_iam_policy_document.app_s3_access.json
+resource "aws_iam_policy" "app_s3_access" {
+  name        = "${var.environment}-app-s3-access"
+  description = "Application access to the environment S3 buckets and their KMS keys."
+  policy      = data.aws_iam_policy_document.app_s3_access.json
 }

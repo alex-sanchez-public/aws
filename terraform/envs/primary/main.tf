@@ -47,21 +47,16 @@ module "secrets" {
   secret_names                 = var.secret_names
   oidc_provider_arn            = module.eks.oidc_provider_arn
   oidc_provider_url            = module.eks.oidc_provider_url
-  app_namespace                = var.app_namespace
-  app_service_account_name     = var.app_service_account_name
   irsa_permission_boundary_arn = module.eks.irsa_permission_boundary_arn
+  eso_namespace                = var.external_secrets_namespace
+  eso_service_account          = var.external_secrets_service_account
 }
 
 module "s3" {
   source = "../../modules/s3"
 
-  environment                  = var.environment
-  bucket_configs               = var.bucket_configs
-  oidc_provider_arn            = module.eks.oidc_provider_arn
-  oidc_provider_url            = module.eks.oidc_provider_url
-  app_namespace                = var.app_namespace
-  app_service_account_name     = var.app_service_account_name
-  irsa_permission_boundary_arn = module.eks.irsa_permission_boundary_arn
+  environment    = var.environment
+  bucket_configs = var.bucket_configs
 }
 
 data "aws_caller_identity" "current" {}

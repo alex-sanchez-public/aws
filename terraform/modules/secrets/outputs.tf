@@ -8,10 +8,6 @@ output "kms_key_arn" {
   value       = aws_kms_key.secrets.arn
 }
 
-output "irsa_role_arn" {
-  description = "ARN of the IAM role to annotate on the Kubernetes ServiceAccount for IRSA-based secret access."
-  value       = aws_iam_role.app_secrets_reader.arn
-}
 
 output "eso_irsa_role_arn" {
   description = "ARN of the dedicated IRSA role for External Secrets Operator."
