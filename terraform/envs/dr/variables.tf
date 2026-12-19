@@ -36,6 +36,12 @@ variable "az_count" {
   default     = 3
 }
 
+variable "single_nat_gateway" {
+  description = "Use one NAT gateway shared across all Availability Zones."
+  type        = bool
+  default     = true
+}
+
 variable "cluster_name" {
   description = "EKS cluster name"
   type        = string
