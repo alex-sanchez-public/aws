@@ -78,3 +78,8 @@ variable "ci_role_arns" {
   type        = list(string)
   default     = []
 }
+
+variable "primary_db_instance_arn" {
+  description = "ARN of the primary-region RDS instance whose automated backups are replicated to this region"
+  type        = string
+}
