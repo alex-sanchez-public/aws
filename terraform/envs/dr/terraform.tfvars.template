@@ -1,0 +1,13 @@
+# DR environment inputs; replace placeholders with account-specific values.
+environment = "dr"
+aws_region  = "us-east-1"
+vpc_cidr    = "10.1.0.0/16"
+cluster_name = "<DR_CLUSTER_NAME>"
+cluster_version = "1.37"
+# Replace with the public egress IP/CIDR allowed to reach the EKS API.
+cluster_endpoint_public_access_cidrs = ["203.0.113.10/32"]
+cluster_admin_principal_arns = ["arn:aws:iam::<ACCOUNT_ID>:role/<ADMIN_ROLE>"]
+# Use github_actions_plan_role_arn and github_actions_apply_role_arn bootstrap outputs.
+ci_role_arns = ["<PLAN_ROLE_ARN>", "<APPLY_ROLE_ARN>"]
+# ARN of the primary RDS instance whose automated backups are replicated.
+primary_db_instance_arn = "arn:aws:rds:us-west-2:<ACCOUNT_ID>:db:<DB_INSTANCE_ID>"

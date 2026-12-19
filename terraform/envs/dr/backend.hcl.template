@@ -1,0 +1,11 @@
+###############################################################################
+# Copy to backend.hcl and fill in the account and KMS key IDs from bootstrap.
+# backend.hcl is gitignored — never commit it.
+###############################################################################
+
+bucket         = "tf-state-dr-us-east-1-<ACCOUNT_ID>"
+key            = "dr/terraform.tfstate"
+region         = "us-east-1"
+dynamodb_table = "tf-lock-dr-us-east-1"
+encrypt        = true
+kms_key_id     = "arn:aws:kms:us-east-1:<ACCOUNT_ID>:key/<KEY_ID>"
