@@ -42,10 +42,6 @@ resource "aws_iam_role" "app" {
   assume_role_policy   = data.aws_iam_policy_document.app_trust.json
   permissions_boundary = module.eks.irsa_permission_boundary_arn
 
-  tags = {
-    Environment = var.environment
-    ManagedBy   = "terraform"
-  }
 }
 
 resource "aws_iam_role_policy" "app" {
@@ -76,7 +72,7 @@ resource "aws_iam_role_policy" "app" {
         Action = [
           "rds:DescribeDBInstances",
         ]
-        Resource = ["arn:aws:rds:${var.aws_region}:${data.aws_caller_identity.current.account_id}:db:*"]
+        Resource = [module.rds.db_instance_arn]
       },
       {
         Sid    = "RDSIAMAuth"
@@ -88,6 +84,10 @@ resource "aws_iam_role_policy" "app" {
       },
     ]
   })
+}
+resource "aws_iam_role_policy_attachment" "app_s3" {
+  role       = aws_iam_role.app.name
+  policy_arn = module.s3.app_access_policy_arn
 }
 
 ###############################################################################

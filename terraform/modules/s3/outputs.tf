@@ -14,9 +14,9 @@ output "bucket_arns" {
   }
 }
 
-output "irsa_role_arn" {
-  description = "ARN of the IAM role app-s3-access to annotate the Kubernetes service account with."
-  value       = aws_iam_role.app_s3_access.arn
+output "app_access_policy_arn" {
+  description = "ARN of the IAM policy granting the application access to the S3 buckets."
+  value       = aws_iam_policy.app_s3_access.arn
 }
 
 output "kms_key_arns" {

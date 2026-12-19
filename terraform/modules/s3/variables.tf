@@ -20,6 +20,7 @@ variable "bucket_configs" {
     versioning             = bool
     lifecycle_ia_days      = number
     lifecycle_glacier_days = number
+    intelligent_tiering    = optional(bool, false)
   }))
 
   validation {
@@ -39,38 +40,3 @@ variable "bucket_configs" {
   }
 }
 
-variable "oidc_provider_arn" {
-  description = "ARN of the EKS cluster OIDC provider for IRSA trust relationships."
-  type        = string
-
-  validation {
-    condition     = can(regex("^arn:aws:iam::[0-9]{12}:oidc-provider/", var.oidc_provider_arn))
-    error_message = "oidc_provider_arn must be a valid IAM OIDC provider ARN."
-  }
-}
-
-variable "oidc_provider_url" {
-  description = "URL of the EKS OIDC provider without the https:// scheme (used as the IAM condition key prefix)."
-  type        = string
-
-  validation {
-    condition     = can(regex("^oidc\\.eks\\.[a-z0-9-]+\\.amazonaws\\.com/id/[A-Z0-9]+$", var.oidc_provider_url))
-    error_message = "oidc_provider_url must be in the form oidc.eks.<region>.amazonaws.com/id/<HASH> (no https://)."
-  }
-}
-
-variable "app_namespace" {
-  description = "Kubernetes namespace of the application service account that will assume the IRSA role."
-  type        = string
-  default     = "default"
-}
-
-variable "app_service_account_name" {
-  description = "Kubernetes service account name that will assume the IRSA role for S3 access."
-  type        = string
-}
-
-variable "irsa_permission_boundary_arn" {
-  description = "ARN of the IAM permission boundary policy for IRSA roles."
-  type        = string
-}

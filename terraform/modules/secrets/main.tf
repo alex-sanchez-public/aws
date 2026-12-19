@@ -1,6 +1,6 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # terraform/modules/secrets/main.tf
-# Secrets Manager secrets + KMS key + IRSA role for app-secrets-reader
+# Secrets Manager secrets + KMS key + IRSA role for External Secrets Operator
 # ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -54,9 +54,7 @@ resource "aws_kms_key" "secrets" {
   })
 
   tags = {
-    Name        = "${var.environment}-secrets-kms"
-    Environment = var.environment
-    ManagedBy   = "terraform"
+    Name = "${var.environment}-secrets-kms"
   }
 }
 
@@ -78,9 +76,7 @@ resource "aws_secretsmanager_secret" "app" {
   recovery_window_in_days = 7
 
   tags = {
-    Name        = "${var.environment}/${each.key}"
-    Environment = var.environment
-    ManagedBy   = "terraform"
+    Name = "${var.environment}/${each.key}"
   }
 }
 
@@ -95,81 +91,15 @@ resource "aws_secretsmanager_secret_version" "app" {
   }
 }
 
-# ─────────────────────────────────────────────────────────────────────────────
-# IRSA IAM role — app-secrets-reader
-# ─────────────────────────────────────────────────────────────────────────────
-
-# Strip the https:// prefix from the OIDC provider URL for the condition key.
-locals {
-  oidc_provider_id = replace(var.oidc_provider_url, "https://", "")
-}
-
-data "aws_iam_policy_document" "app_secrets_reader_trust" {
-  statement {
-    sid     = "AllowEKSOIDCAssumeRole"
-    effect  = "Allow"
-    actions = ["sts:AssumeRoleWithWebIdentity"]
-
-    principals {
-      type        = "Federated"
-      identifiers = [var.oidc_provider_arn]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "${local.oidc_provider_id}:sub"
-      values   = ["system:serviceaccount:${var.app_namespace}:${var.app_service_account_name}"]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "${local.oidc_provider_id}:aud"
-      values   = ["sts.amazonaws.com"]
-    }
-  }
-}
-
-resource "aws_iam_role" "app_secrets_reader" {
-  name                 = "${var.environment}-app-secrets-reader"
-  assume_role_policy   = data.aws_iam_policy_document.app_secrets_reader_trust.json
-  permissions_boundary = var.irsa_permission_boundary_arn
-
-  tags = {
-    Name        = "${var.environment}-app-secrets-reader"
-    Environment = var.environment
-    ManagedBy   = "terraform"
-  }
-}
-
-data "aws_iam_policy_document" "app_secrets_reader_inline" {
-  statement {
-    sid    = "AllowReadSecrets"
-    effect = "Allow"
-    actions = [
-      "secretsmanager:GetSecretValue",
-      "secretsmanager:DescribeSecret",
-    ]
-    resources = [for s in aws_secretsmanager_secret.app : s.arn]
-  }
-
-  statement {
-    sid       = "AllowDecryptWithSecretsKMS"
-    effect    = "Allow"
-    actions   = ["kms:Decrypt"]
-    resources = [aws_kms_key.secrets.arn]
-  }
-}
-
-resource "aws_iam_role_policy" "app_secrets_reader" {
-  name   = "read-app-secrets"
-  role   = aws_iam_role.app_secrets_reader.id
-  policy = data.aws_iam_policy_document.app_secrets_reader_inline.json
-}
 
 # ─────────────────────────────────────────────────────────────────────────────
 # IRSA role for External Secrets Operator — reads all managed secrets
 # Separate from app-secrets-reader to limit blast radius per component.
 # ─────────────────────────────────────────────────────────────────────────────
+
+locals {
+  oidc_provider_id = replace(var.oidc_provider_url, "https://", "")
+}
 
 data "aws_iam_policy_document" "eso_trust" {
   statement {
@@ -202,9 +132,7 @@ resource "aws_iam_role" "eso" {
   permissions_boundary = var.irsa_permission_boundary_arn
 
   tags = {
-    Name        = "${var.environment}-external-secrets-operator"
-    Environment = var.environment
-    ManagedBy   = "terraform"
+    Name = "${var.environment}-external-secrets-operator"
   }
 }
 

@@ -14,26 +14,15 @@ variable "oidc_provider_arn" {
 }
 
 variable "oidc_provider_url" {
-  description = "HTTPS URL of the EKS cluster OIDC issuer (e.g. https://oidc.eks.us-west-2.amazonaws.com/id/EXAMPLE). Used to build the sub condition key."
+  description = "EKS cluster OIDC issuer URL without the https:// prefix, used to build the sub condition key."
   type        = string
-}
-
-variable "app_namespace" {
-  description = "Kubernetes namespace of the workload that will assume the IRSA role."
-  type        = string
-  default     = "production"
-}
-
-variable "app_service_account_name" {
-  description = "Kubernetes ServiceAccount name bound to the IRSA role via the sub condition."
-  type        = string
-  default     = "app"
 }
 
 variable "irsa_permission_boundary_arn" {
-  description = "ARN of the IAM permission boundary policy for IRSA roles."
+  description = "ARN of the IAM permission boundary policy for the External Secrets Operator role."
   type        = string
 }
+
 
 variable "eso_namespace" {
   description = "Kubernetes namespace where External Secrets Operator is deployed."

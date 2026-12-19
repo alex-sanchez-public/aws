@@ -30,7 +30,7 @@ output "s3_bucket_names" {
 
 output "external_secrets_irsa_role_arn" {
   description = "IRSA role ARN for External Secrets Operator"
-  value       = module.secrets.irsa_role_arn
+  value       = module.secrets.eso_irsa_role_arn
 }
 
 output "alb_controller_role_arn" {
