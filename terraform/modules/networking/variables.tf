@@ -23,13 +23,13 @@ variable "aws_region" {
 }
 
 variable "vpc_cidr" {
-  description = "IPv4 CIDR block for the VPC. Must be /16–/22 to allow /20 subnets across 3 tiers × 3 AZs."
+  description = "IPv4 CIDR block for the VPC. Must have a prefix length of /20 or shorter to allow /20 subnets across 3 tiers × 3 AZs."
   type        = string
   default     = "10.0.0.0/16"
 
   validation {
-    condition     = can(cidrnetmask(var.vpc_cidr))
-    error_message = "vpc_cidr must be a valid IPv4 CIDR block."
+    condition     = can(cidrnetmask(var.vpc_cidr)) && tonumber(split("/", var.vpc_cidr)[1]) <= 20
+    error_message = "vpc_cidr must be a valid IPv4 CIDR block with a prefix length of /20 or shorter."
   }
 }
 
@@ -68,8 +68,8 @@ variable "flow_log_retention_days" {
   }
 }
 
-variable "flow_log_kms_key_arn" {
-  description = "KMS key ARN used to encrypt the VPC flow log CloudWatch log group. Leave empty to use AWS-managed key."
-  type        = string
-  default     = null
+variable "single_nat_gateway" {
+  description = "Use one NAT gateway shared across all Availability Zones."
+  type        = bool
+  default     = false
 }

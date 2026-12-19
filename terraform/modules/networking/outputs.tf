@@ -42,6 +42,11 @@ output "db_subnet_cidrs" {
   value       = aws_subnet.db[*].cidr_block
 }
 
+output "s3_endpoint_id" {
+  description = "ID of the S3 gateway VPC endpoint."
+  value       = aws_vpc_endpoint.s3.id
+}
+
 output "nat_gateway_ids" {
   description = "List of NAT Gateway IDs (one per AZ)."
   value       = aws_nat_gateway.this[*].id

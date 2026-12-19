@@ -39,6 +39,10 @@ resource "aws_vpc" "this" {
   })
 }
 
+resource "aws_default_security_group" "this" {
+  vpc_id = aws_vpc.this.id
+}
+
 ################################################################################
 # Internet Gateway
 ################################################################################
@@ -112,24 +116,24 @@ resource "aws_subnet" "db" {
 ################################################################################
 
 resource "aws_eip" "nat" {
-  count  = var.az_count
+  count  = var.single_nat_gateway ? 1 : var.az_count
   domain = "vpc"
 
   tags = merge(local.common_tags, {
-    Name = "${var.environment}-nat-eip-${local.azs[count.index]}"
+    Name = "${var.environment}-nat-eip-${local.azs[var.single_nat_gateway ? 0 : count.index]}"
   })
 
   depends_on = [aws_internet_gateway.this]
 }
 
 resource "aws_nat_gateway" "this" {
-  count = var.az_count
+  count = var.single_nat_gateway ? 1 : var.az_count
 
   allocation_id = aws_eip.nat[count.index].id
-  subnet_id     = aws_subnet.public[count.index].id
+  subnet_id     = aws_subnet.public[var.single_nat_gateway ? 0 : count.index].id
 
   tags = merge(local.common_tags, {
-    Name = "${var.environment}-nat-${local.azs[count.index]}"
+    Name = "${var.environment}-nat-${local.azs[var.single_nat_gateway ? 0 : count.index]}"
   })
 
   depends_on = [aws_internet_gateway.this]
@@ -169,7 +173,7 @@ resource "aws_route_table" "private" {
 
   route {
     cidr_block     = "0.0.0.0/0"
-    nat_gateway_id = aws_nat_gateway.this[count.index].id
+    nat_gateway_id = aws_nat_gateway.this[var.single_nat_gateway ? 0 : count.index].id
   }
 
   tags = merge(local.common_tags, {
@@ -270,10 +274,60 @@ resource "aws_network_acl_rule" "db_egress_deny_all" {
 # VPC Flow Logs → CloudWatch Logs
 ################################################################################
 
+resource "aws_kms_key" "flow_logs" {
+  description         = "VPC flow logs encryption key for ${var.environment}"
+  enable_key_rotation = true
+  policy              = data.aws_iam_policy_document.flow_logs_kms.json
+
+  tags = local.common_tags
+}
+
+data "aws_caller_identity" "current" {}
+
+data "aws_iam_policy_document" "flow_logs_kms" {
+  statement {
+    sid    = "EnableRootPermissions"
+    effect = "Allow"
+
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"]
+    }
+
+    actions   = ["kms:*"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid    = "AllowCloudWatchLogsUseKey"
+    effect = "Allow"
+
+    principals {
+      type        = "Service"
+      identifiers = ["logs.${var.aws_region}.amazonaws.com"]
+    }
+
+    actions = [
+      "kms:Encrypt",
+      "kms:Decrypt",
+      "kms:ReEncrypt*",
+      "kms:GenerateDataKey*",
+      "kms:DescribeKey"
+    ]
+    resources = ["*"]
+
+    condition {
+      test     = "ArnEquals"
+      variable = "kms:EncryptionContext:aws:logs:arn"
+      values   = ["arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/aws/vpc/flow-logs/${var.environment}"]
+    }
+  }
+}
+
 resource "aws_cloudwatch_log_group" "flow_logs" {
   name              = "/aws/vpc/flow-logs/${var.environment}"
   retention_in_days = var.flow_log_retention_days
-  kms_key_id        = var.flow_log_kms_key_arn
+  kms_key_id        = aws_kms_key.flow_logs.arn
 
   tags = merge(local.common_tags, {
     Name = "${var.environment}-vpc-flow-logs"
@@ -289,6 +343,14 @@ resource "aws_iam_role" "flow_logs" {
       Effect    = "Allow"
       Principal = { Service = "vpc-flow-logs.amazonaws.com" }
       Action    = "sts:AssumeRole"
+      Condition = {
+        StringEquals = {
+          "aws:SourceAccount" = data.aws_caller_identity.current.account_id
+        }
+        ArnLike = {
+          "aws:SourceArn" = "arn:aws:ec2:${var.aws_region}:${data.aws_caller_identity.current.account_id}:vpc-flow-log/*"
+        }
+      }
     }]
   })
 
@@ -312,6 +374,17 @@ resource "aws_iam_role_policy" "flow_logs" {
       ]
       Resource = "${aws_cloudwatch_log_group.flow_logs.arn}:*"
     }]
+  })
+}
+
+resource "aws_vpc_endpoint" "s3" {
+  vpc_id            = aws_vpc.this.id
+  service_name      = "com.amazonaws.${var.aws_region}.s3"
+  vpc_endpoint_type = "Gateway"
+  route_table_ids   = aws_route_table.private[*].id
+
+  tags = merge(local.common_tags, {
+    Name = "${var.environment}-s3-endpoint"
   })
 }
 
