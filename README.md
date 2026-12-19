@@ -1,5 +1,15 @@
 # Production-grade infrastructure for AWS EKS
 
+## Goals
+
+This repository shows AI agents building a working, production-style AWS environment with Terraform, with human review. Every change and review is ranked against these goals, in priority order:
+
+1. **Security**: least privilege, no static credentials, encryption everywhere, and no public exposure by default.
+2. **Cost efficiency**: no idle spend that doesn't buy security or required availability.
+3. **Human manageability**: one source of truth per setting, no duplicated code, docs that match the code, and a deploy you can reproduce.
+
+When two goals conflict, the higher one wins.
+
 ## EKS Fargate + RDS + Secrets Manager Terraform Configuration
 
 ### Zero static AWS credentials: GitHub Actions OIDC + IRSA for all pod access
