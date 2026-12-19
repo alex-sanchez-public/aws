@@ -48,3 +48,7 @@ output "app_irsa_role_arn" {
   value       = aws_iam_role.app.arn
 }
 
+output "eks_cluster_admin_role_arn" {
+  description = "IAM role ARN for the EKS cluster-admin role"
+  value       = aws_iam_role.eks_cluster_admin.arn
+}

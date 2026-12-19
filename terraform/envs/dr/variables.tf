@@ -47,3 +47,19 @@ variable "cluster_endpoint_public_access_cidrs" {
   type        = list(string)
   default     = ["0.0.0.0/0"]
 }
+
+variable "cluster_admin_principal_arns" {
+  description = "IAM principal ARNs allowed to assume the cluster-admin role with MFA."
+  type        = list(string)
+
+  validation {
+    condition     = length(var.cluster_admin_principal_arns) > 0 && alltrue([for arn in var.cluster_admin_principal_arns : !endswith(arn, ":root")])
+    error_message = "Provide at least one IAM principal ARN, and do not include account root ARNs."
+  }
+}
+
+variable "ci_role_arns" {
+  description = "CI IAM role ARNs allowed to assume the cluster-admin role."
+  type        = list(string)
+  default     = []
+}

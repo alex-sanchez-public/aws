@@ -32,6 +32,12 @@ secret_names = [
 ]
 
 
+# Cluster-admin access
+# Provide at least one IAM user or role ARN; human access requires MFA.
+cluster_admin_principal_arns = ["arn:aws:iam::<ACCOUNT_ID>:role/<ADMIN_ROLE>"]
+# Optional CI role ARNs; use the WP-01 bootstrap outputs.
+ci_role_arns = []
+
 # External Secrets Operator (defaults match helm chart — change only if customised)
 external_secrets_namespace       = "external-secrets"
 external_secrets_service_account = "external-secrets"
